@@ -23,8 +23,10 @@ final readonly class UpdateHandler
 
     public function handle(Update $update, ?string $phoneNumberId = null): void
     {
-        $this->whatsapp->within($this->whatsapp->forPhoneNumber($phoneNumberId), function () use ($update): void {
-            $this->routes->dispatch($update);
+        $client = $this->whatsapp->forPhoneNumber($phoneNumberId);
+
+        $this->whatsapp->within($client, function () use ($update, $client): void {
+            $this->routes->dispatch($update, $client->phoneNumberId());
             $this->events->dispatch($update);
         });
     }

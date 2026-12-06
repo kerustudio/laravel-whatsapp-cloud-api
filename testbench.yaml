@@ -1,0 +1,2 @@
+providers:
+  - KeruStudio\WhatsAppCloudApi\Laravel\WhatsAppServiceProvider

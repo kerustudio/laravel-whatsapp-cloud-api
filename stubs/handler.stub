@@ -1,0 +1,15 @@
+<?php
+
+namespace {{ namespace }};
+
+use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+use KeruStudio\WhatsAppCloudApi\Messages\Text;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\TextMessage;
+
+final class {{ class }}
+{
+    public function __invoke(TextMessage $message): void
+    {
+        WhatsApp::messages()->send(Text::to($message->chat())->body('Thanks for your message.'));
+    }
+}

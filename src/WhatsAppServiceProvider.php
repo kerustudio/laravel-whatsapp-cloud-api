@@ -30,7 +30,10 @@ use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumberContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumbersContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\TemplatesContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\UploadsContract;
+use KeruStudio\WhatsAppCloudApi\Laravel\Console\CheckCommand;
 use KeruStudio\WhatsAppCloudApi\Laravel\Console\MakeFlowCommand;
+use KeruStudio\WhatsAppCloudApi\Laravel\Console\MakeHandlerCommand;
+use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Conversations;
 use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidFlowEndpoint;
 use KeruStudio\WhatsAppCloudApi\Laravel\Flows\FlowsCrypto;
 use KeruStudio\WhatsAppCloudApi\Laravel\Http\Controllers\FlowEndpointController;
@@ -48,6 +51,7 @@ final class WhatsAppServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/whatsapp.php', 'whatsapp');
 
         $this->app->singleton(WhatsAppManager::class);
+        $this->app->singleton(Conversations::class);
         $this->app->singleton(WebhookConfig::class);
         $this->app->singleton(UpdateRoutes::class);
 
@@ -97,7 +101,7 @@ final class WhatsAppServiceProvider extends ServiceProvider
                 __DIR__.'/../stubs/whatsapp.php' => $this->app->basePath('routes/whatsapp.php'),
             ], 'whatsapp-routes');
 
-            $this->commands([MakeFlowCommand::class]);
+            $this->commands([CheckCommand::class, MakeFlowCommand::class, MakeHandlerCommand::class]);
         }
     }
 

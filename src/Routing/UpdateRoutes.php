@@ -6,10 +6,14 @@ namespace KeruStudio\WhatsAppCloudApi\Laravel\Routing;
 
 use Closure;
 use Illuminate\Contracts\Container\Container;
+use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Conversations;
+use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Expectation;
 use KeruStudio\WhatsAppCloudApi\Laravel\Webhooks\WebhookConfig;
 use KeruStudio\WhatsAppCloudApi\Routing\Filter;
 use KeruStudio\WhatsAppCloudApi\Routing\Router;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\IncomingMessage;
 use KeruStudio\WhatsAppCloudApi\Webhooks\Update;
+use Throwable;
 
 /**
  * The routes for webhook updates, from routes/whatsapp.php or anywhere else. Each update
@@ -36,6 +40,7 @@ final class UpdateRoutes
     public function __construct(
         private readonly Container $container,
         private readonly WebhookConfig $config,
+        private readonly Conversations $conversations,
     ) {}
 
     /**
@@ -55,11 +60,17 @@ final class UpdateRoutes
     }
 
     /**
-     * Handles the update and says whether a route or the fallback took it.
+     * Handles the update and says whether a route, the fallback or an expected reply took it.
+     * Given the business number it came to, a message from a user a reply is expected from
+     * goes to that conversation's handler first.
      */
-    public function dispatch(Update $update): bool
+    public function dispatch(Update $update, ?string $phoneNumberId = null): bool
     {
         $this->load();
+
+        if ($update instanceof IncomingMessage && $phoneNumberId !== null && $this->continueConversation($update, $phoneNumberId)) {
+            return true;
+        }
 
         $router = Router::make();
 
@@ -74,9 +85,47 @@ final class UpdateRoutes
         return $router->handle($update);
     }
 
+    private function continueConversation(IncomingMessage $message, string $phoneNumberId): bool
+    {
+        $expectation = $this->conversations->find($phoneNumberId, $message);
+
+        if (! $expectation instanceof Expectation) {
+            return false;
+        }
+
+        foreach ($this->routes as $route) {
+            $captures = $route->isInterruptingConversations() ? $route->filter()->match($message) : null;
+
+            if ($captures !== null) {
+                $this->conversations->forget($phoneNumberId, $message);
+                $this->caller($route->handler)($message, $captures);
+
+                return true;
+            }
+        }
+
+        if (! $expectation->accepts($message)) {
+            return false;
+        }
+
+        $this->conversations->forget($phoneNumberId, $message);
+
+        try {
+            $this->container->call($expectation->handler, [...$this->parameters($message, []), ...$expectation->with]);
+        } catch (Throwable $exception) {
+            if (! $this->conversations->find($phoneNumberId, $message) instanceof Expectation) {
+                $this->conversations->put($phoneNumberId, $message, $expectation);
+            }
+
+            throw $exception;
+        }
+
+        return true;
+    }
+
     /**
      * @param  Handler  $handler
-     * @return Closure(Update, array<string, string>): void
+     * @return Closure(Update, array<array-key, mixed>): void
      */
     private function caller(Closure|string|array $handler): Closure
     {

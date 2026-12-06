@@ -17,6 +17,8 @@ use KeruStudio\WhatsAppCloudApi\Routing\Filter;
  */
 final class PendingRoute
 {
+    private bool $interruptsConversations = false;
+
     /**
      * @param  Handler  $handler
      */
@@ -24,6 +26,22 @@ final class PendingRoute
         private Filter $filter,
         public readonly Closure|string|array $handler,
     ) {}
+
+    /**
+     * Also runs while a reply is expected from the user, ending that conversation: for
+     * words such as "cancel" or "menu" that should work at any point.
+     */
+    public function interruptsConversations(): self
+    {
+        $this->interruptsConversations = true;
+
+        return $this;
+    }
+
+    public function isInterruptingConversations(): bool
+    {
+        return $this->interruptsConversations;
+    }
 
     /**
      * Only updates from one-to-one chats.

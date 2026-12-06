@@ -5,17 +5,26 @@ declare(strict_types=1);
 namespace KeruStudio\WhatsAppCloudApi\Laravel;
 
 use Closure;
+use DateInterval;
+use DateTimeInterface;
 use GuzzleHttp\Client as GuzzleClient;
 use GuzzleHttp\Psr7\HttpFactory;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Http\Client\Factory as HttpClientFactory;
+use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\Traits\ForwardsCalls;
 use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
+use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Conversations;
+use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Expectation;
 use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidConnection;
+use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidExpectation;
 use KeruStudio\WhatsAppCloudApi\Laravel\Routing\PendingRoute;
 use KeruStudio\WhatsAppCloudApi\Laravel\Routing\UpdateRoutes;
+use KeruStudio\WhatsAppCloudApi\Messages\Message;
+use KeruStudio\WhatsAppCloudApi\Responses\Messages\SendResponse;
 use KeruStudio\WhatsAppCloudApi\Routing\Filter;
 use KeruStudio\WhatsAppCloudApi\Testing\ClientFake;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\IncomingMessage;
 use KeruStudio\WhatsAppCloudApi\WhatsApp;
 use SensitiveParameter;
 
@@ -35,6 +44,7 @@ use SensitiveParameter;
 final class WhatsAppManager
 {
     use ForwardsCalls;
+    use InteractsWithTime;
 
     /** @var array<string, ClientContract> */
     private array $connections = [];
@@ -56,6 +66,7 @@ final class WhatsAppManager
         private readonly Repository $config,
         private readonly HttpClientFactory $http,
         private readonly UpdateRoutes $routes,
+        private readonly Conversations $conversations,
     ) {}
 
     public function connection(?string $name = null): ClientContract
@@ -222,6 +233,88 @@ final class WhatsAppManager
     }
 
     /**
+     * Sends the user's next message in this chat to the handler instead of the routes, for
+     * replies such as "What time suits you?". Routes marked `interruptsConversations()`
+     * still run first. The handler gets the reply, the given data by parameter name and any
+     * service, and may expect the next reply in turn.
+     *
+     * Expectations are kept in the webhook cache store, so the data must serialise.
+     *
+     * @param  string|array{class-string, string}  $handler  An invokable class, `Class@method` or `[Class::class, 'method']`.
+     * @param  array<string, mixed>  $with
+     * @param  class-string<IncomingMessage>|list<class-string<IncomingMessage>>  $only  The message types to wait for; others go to the routes.
+     * @param  DateTimeInterface|DateInterval|int  $ttl  How long to wait, in seconds or until a time.
+     */
+    public function expect(
+        IncomingMessage $message,
+        string|array $handler,
+        array $with = [],
+        string|array $only = [],
+        DateTimeInterface|DateInterval|int $ttl = 3600,
+    ): void {
+        $expiresAt = $this->availableAt($ttl);
+
+        if ($expiresAt <= $this->currentTime()) {
+            throw InvalidExpectation::notInTheFuture();
+        }
+
+        $expectation = new Expectation($this->expectedHandler($handler), $with, $this->expectedTypes($only), $expiresAt);
+
+        $this->conversations->put($this->current()->phoneNumberId(), $message, $expectation);
+    }
+
+    /**
+     * Sends the question to the message's chat, then expects the reply.
+     *
+     * @param  string|array{class-string, string}  $handler  An invokable class, `Class@method` or `[Class::class, 'method']`.
+     * @param  array<string, mixed>  $with
+     * @param  class-string<IncomingMessage>|list<class-string<IncomingMessage>>  $only
+     */
+    public function ask(
+        IncomingMessage $message,
+        Message $question,
+        string|array $handler,
+        array $with = [],
+        string|array $only = [],
+        DateTimeInterface|DateInterval|int $ttl = 3600,
+    ): SendResponse {
+        $response = $this->current()->messages()->send($question->withRecipient($message->chat()));
+
+        $this->expect($message, $handler, $with, $only, $ttl);
+
+        return $response;
+    }
+
+    /**
+     * Whether a reply is expected from the message's sender in its chat.
+     */
+    public function isExpecting(IncomingMessage $message): bool
+    {
+        return $this->conversations->find($this->current()->phoneNumberId(), $message) instanceof Expectation;
+    }
+
+    /**
+     * Stops expecting a reply from the message's sender, so their next message goes to the
+     * routes.
+     */
+    public function stopExpecting(IncomingMessage $message): void
+    {
+        $this->conversations->forget($this->current()->phoneNumberId(), $message);
+    }
+
+    /**
+     * The names of the configured connections.
+     *
+     * @return list<string>
+     */
+    public function connectionNames(): array
+    {
+        $connections = $this->config->get('whatsapp.connections', []);
+
+        return is_array($connections) ? array_map(strval(...), array_keys($connections)) : [];
+    }
+
+    /**
      * Swaps every connection, and every client built from now on, for a fake that records
      * what is sent instead of calling Meta. Returns the default connection's fake.
      */
@@ -271,6 +364,35 @@ final class WhatsAppManager
     public function __call(string $method, array $arguments): mixed
     {
         return $this->forwardCallTo($this->current(), $method, $arguments);
+    }
+
+    /**
+     * @param  string|array{class-string, string}  $handler
+     */
+    private function expectedHandler(string|array $handler): string
+    {
+        [$class, $method] = is_array($handler) ? $handler : array_pad(explode('@', $handler, 2), 2, '__invoke');
+
+        if (! class_exists($class) || ! method_exists($class, $method)) {
+            throw InvalidExpectation::undefinedHandler($method === '__invoke' ? $class : "{$class}@{$method}");
+        }
+
+        return $method === '__invoke' ? $class : "{$class}@{$method}";
+    }
+
+    /**
+     * @param  string|list<string>  $only
+     * @return list<class-string<IncomingMessage>>
+     */
+    private function expectedTypes(string|array $only): array
+    {
+        $types = [];
+
+        foreach (is_string($only) ? [$only] : $only as $type) {
+            $types[] = is_a($type, IncomingMessage::class, true) ? $type : throw InvalidExpectation::notAMessageClass($type);
+        }
+
+        return $types;
     }
 
     private function client(ConnectionSettings $settings): ClientContract
@@ -323,16 +445,6 @@ final class WhatsAppManager
         }
 
         return is_string($phoneNumberId) && trim($phoneNumberId) !== '' ? trim($phoneNumberId) : null;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function connectionNames(): array
-    {
-        $connections = $this->config->get('whatsapp.connections', []);
-
-        return is_array($connections) ? array_map(strval(...), array_keys($connections)) : [];
     }
 
     /**

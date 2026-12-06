@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace KeruStudio\WhatsAppCloudApi\Laravel\Tests;
 
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Route;
 use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+use KeruStudio\WhatsAppCloudApi\Laravel\Testing\InteractsWithWhatsApp;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Flows\BookingFlow;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Flows\BrokenFlow;
 use KeruStudio\WhatsAppCloudApi\Laravel\WhatsAppServiceProvider;
@@ -15,6 +17,8 @@ use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
 {
+    use InteractsWithWhatsApp;
+
     public const APP_SECRET = 'test-app-secret';
 
     public const VERIFY_TOKEN = 'test-verify-token';
@@ -65,8 +69,8 @@ abstract class TestCase extends Orchestra
      */
     protected function defineRoutes($router): void
     {
-        $router->whatsappWebhook();
-        $router->whatsappFlow('flows/booking', BookingFlow::class)->name('flows.booking');
-        $router->whatsappFlow('flows/broken', BrokenFlow::class);
+        Route::whatsappWebhook();
+        Route::whatsappFlow('flows/booking', BookingFlow::class)->name('flows.booking');
+        Route::whatsappFlow('flows/broken', BrokenFlow::class);
     }
 }
