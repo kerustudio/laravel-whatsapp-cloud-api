@@ -13,3 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ClientContract` and every resource contract bound to the default connection.
 - Requests sent through Laravel's HTTP client stack, so `Http::fake()`, `Http::preventStrayRequests()` and global HTTP middleware apply.
 - `WhatsApp::fake()`, faking every connection and built client, with the core's assertions on the facade.
+- `Route::whatsappWebhook()`: answers Meta's verification request, checks signatures (with secret rotation) and queues a job for each update, skipping duplicates for 7 days.
+- `routes/whatsapp.php` routing: `WhatsApp::text()`, `matches()`, `button()`, `listReply()`, `flow()`, `on()` with any core filter, and `fallback()`, narrowed with `direct()`, `inGroup()`, `from()` and `when()`; handlers resolved through the container.
+- Replies from the number an update came to, with `WhatsApp::resolvePhoneNumberUsing()` for numbers kept outside the config and `WhatsApp::within()` for your own code.
+- Every update fired as a Laravel event.

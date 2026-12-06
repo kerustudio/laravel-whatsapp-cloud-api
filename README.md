@@ -11,6 +11,8 @@ for your tests. Messages, templates, flows and webhooks are built with the core 
 - [Several phone numbers](#several-phone-numbers)
 - [Numbers kept in your database](#numbers-kept-in-your-database)
 - [Dependency injection](#dependency-injection)
+- [Receiving webhooks](#receiving-webhooks)
+- [Routing updates](#routing-updates)
 - [HTTP](#http)
 - [Testing](#testing)
 
@@ -128,6 +130,107 @@ final class TableNotifier
     }
 }
 ```
+
+## Receiving webhooks
+
+Register the endpoint, in `routes/api.php` or `routes/web.php` (it is left out of CSRF
+protection):
+
+```php
+Route::whatsappWebhook('whatsapp/webhook');
+```
+
+Then set the callback URL and a verify token of your choosing in your app's WhatsApp
+settings, and add both secrets to `.env`:
+
+```dotenv
+WHATSAPP_WEBHOOK_VERIFY_TOKEN=
+WHATSAPP_APP_SECRET=
+```
+
+The endpoint answers Meta's verification request, refuses payloads your app didn't sign,
+and queues a `HandleWhatsAppUpdate` job for each update, so Meta gets its 200 at once:
+
+- **Duplicates are skipped.** Meta may send an update more than once, for up to 7 days, so
+  handled updates are remembered in the cache for as long.
+- **Failures are retried.** With `WHATSAPP_WEBHOOK_QUEUE_CONNECTION=sync`, updates are
+  handled within the request; one that fails is answered with an error so Meta sends it
+  again. On a real queue, failed jobs are retried by the queue.
+- **Secrets can be rotated.** List the old ones in `WHATSAPP_PREVIOUS_APP_SECRETS` until
+  Meta signs with the new one.
+
+## Routing updates
+
+Publish `routes/whatsapp.php` and route updates the way you route web requests:
+
+```bash
+php artisan vendor:publish --tag=whatsapp-routes
+```
+
+```php
+use App\WhatsApp\ConfirmBooking;
+use App\WhatsApp\ReceivePhoto;
+use App\WhatsApp\SendHelp;
+use App\WhatsApp\ShowMenu;
+use App\WhatsApp\TrackOrder;
+use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+use KeruStudio\WhatsAppCloudApi\Routing\Filter;
+
+WhatsApp::text('menu', ShowMenu::class)->direct();
+WhatsApp::matches('/^track (?<order>A\d+)$/i', TrackOrder::class);
+WhatsApp::button('confirm_*', ConfirmBooking::class);
+WhatsApp::on(Filter::media(), ReceivePhoto::class)->inGroup();
+WhatsApp::fallback(SendHelp::class);
+```
+
+Each update goes to the first route that matches; incoming messages no route matches go to
+the fallback. Besides `text()`, `matches()`, `button()`, `listReply()` and `flow()`, any
+filter of the core package works with `on()`, and a route can be narrowed with `direct()`,
+`inGroup()`, `from()` and `when()`.
+
+Handlers are called like controller actions: an invokable class, `[Handler::class,
+'method']` or a closure. They receive the update as whichever of its types they ask for,
+named captures by name, and any service:
+
+```php
+namespace App\WhatsApp;
+
+use App\Models\Order;
+use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+use KeruStudio\WhatsAppCloudApi\Messages\Text;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\TextMessage;
+
+final class TrackOrder
+{
+    public function __invoke(TextMessage $message, string $order): void
+    {
+        $status = Order::where('number', $order)->value('status') ?? 'not found';
+
+        WhatsApp::messages()->send(Text::to($message->chat())->body("Order {$order}: {$status}."));
+    }
+}
+```
+
+**Replies go out from the number the message came to.** While an update is handled, the
+facade and injected clients send from the connection configured with that number. For
+numbers kept in your database, tell the package how to find them, for example in a service
+provider:
+
+```php
+WhatsApp::resolvePhoneNumberUsing(fn (string $phoneNumberId) => ($business = Business::firstWhere('whatsapp_phone_number_id', $phoneNumberId))
+    ? WhatsApp::build([
+        'access_token' => $business->whatsapp_access_token,
+        'phone_number_id' => $phoneNumberId,
+    ])
+    : null);
+```
+
+Numbers neither configured nor resolved use the default connection.
+`WhatsApp::within($client, fn () => ...)` gives the same behaviour to your own code.
+
+Every update is also fired as a Laravel event, for listeners and `Event::fake()`. Listen for
+its class, such as `TextMessage` or `TemplateStatusUpdate`, or for the `Update` interface;
+Laravel doesn't fire events to listeners of a parent class like `IncomingMessage`.
 
 ## HTTP
 
