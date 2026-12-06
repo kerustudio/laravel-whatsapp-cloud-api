@@ -17,3 +17,5 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `routes/whatsapp.php` routing: `WhatsApp::text()`, `matches()`, `button()`, `listReply()`, `flow()`, `on()` with any core filter, and `fallback()`, narrowed with `direct()`, `inGroup()`, `from()` and `when()`; handlers resolved through the container.
 - Replies from the number an update came to, with `WhatsApp::resolvePhoneNumberUsing()` for numbers kept outside the config and `WhatsApp::within()` for your own code.
 - Every update fired as a Laravel event.
+- The `whatsapp` notification channel: `toWhatsApp()` returns any message, `routeNotificationForWhatsApp()` gives the recipient, `toWhatsAppTemplate()` takes over once the 24-hour window has closed, and `whatsAppConnection()` chooses the sending number.
+- `RetryOnlyRetryableErrors` job middleware, failing queued notifications and jobs at once on WhatsApp errors no retry can get past.

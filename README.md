@@ -11,6 +11,7 @@ for your tests. Messages, templates, flows and webhooks are built with the core 
 - [Several phone numbers](#several-phone-numbers)
 - [Numbers kept in your database](#numbers-kept-in-your-database)
 - [Dependency injection](#dependency-injection)
+- [Notifications](#notifications)
 - [Receiving webhooks](#receiving-webhooks)
 - [Routing updates](#routing-updates)
 - [HTTP](#http)
@@ -130,6 +131,88 @@ final class TableNotifier
     }
 }
 ```
+
+## Notifications
+
+Send notifications through the `whatsapp` channel. `toWhatsApp()` returns any message without
+a recipient; the notifiable gives the number:
+
+```php
+use Illuminate\Notifications\Notification;
+use KeruStudio\WhatsAppCloudApi\Messages\Template;
+use KeruStudio\WhatsAppCloudApi\Messages\Text;
+
+final class TableReady extends Notification
+{
+    public function via(object $notifiable): array
+    {
+        return ['whatsapp'];
+    }
+
+    public function toWhatsApp(object $notifiable): Text
+    {
+        return Text::make()->body('Your table is ready.');
+    }
+
+    public function toWhatsAppTemplate(object $notifiable): Template
+    {
+        return Template::make()->name('table_ready', 'en_US');
+    }
+}
+```
+
+```php
+final class Guest extends Model
+{
+    use Notifiable;
+
+    public function routeNotificationForWhatsApp(): ?string
+    {
+        return $this->phone;
+    }
+}
+
+$guest->notify(new TableReady);
+Notification::route('whatsapp', '+256772123456')->notify(new TableReady);
+```
+
+- **No number, no message.** Notifiables whose route is null are skipped. The route may also
+  be a `User`, `Bsuid` or `Group`, and a message that names its own recipient keeps it.
+- **The 24-hour window.** Free-form messages only reach users who wrote in the last 24
+  hours. When Meta refuses one, the template from `toWhatsAppTemplate()` goes instead; leave
+  the method out, or return null, to let the error through.
+- **Which number sends.** Notifications go from the default connection, or from the number an
+  update came to while it is handled. `whatsAppConnection($notifiable)` may name another
+  connection or return a client, such as a tenant's from `WhatsApp::build()`.
+
+Queued notifications retry on failure, but most WhatsApp errors won't go away on their own:
+a user who stopped marketing messages stays opted out. `RetryOnlyRetryableErrors` fails the
+job at once on those, and leaves rate limits, outages and network failures to the retries:
+
+```php
+use KeruStudio\WhatsAppCloudApi\Laravel\Queue\RetryOnlyRetryableErrors;
+
+final class WeekendOffer extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    public int $tries = 5;
+
+    public function backoff(): array
+    {
+        return [10, 60, 300];
+    }
+
+    public function middleware(object $notifiable, string $channel): array
+    {
+        return [new RetryOnlyRetryableErrors];
+    }
+
+    // via(), toWhatsApp()…
+}
+```
+
+The same middleware works on your own jobs that send messages.
 
 ## Receiving webhooks
 
