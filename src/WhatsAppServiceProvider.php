@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace KeruStudio\WhatsAppCloudApi\Laravel;
 
 use Closure;
+use Illuminate\Container\Container;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
 use Illuminate\Notifications\ChannelManager;
+use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
@@ -28,11 +30,16 @@ use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumberContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumbersContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\TemplatesContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\UploadsContract;
+use KeruStudio\WhatsAppCloudApi\Laravel\Console\MakeFlowCommand;
+use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidFlowEndpoint;
+use KeruStudio\WhatsAppCloudApi\Laravel\Flows\FlowsCrypto;
+use KeruStudio\WhatsAppCloudApi\Laravel\Http\Controllers\FlowEndpointController;
 use KeruStudio\WhatsAppCloudApi\Laravel\Http\Controllers\WebhookController;
 use KeruStudio\WhatsAppCloudApi\Laravel\Http\Middleware\VerifyWebhookSignature;
 use KeruStudio\WhatsAppCloudApi\Laravel\Notifications\WhatsAppChannel;
 use KeruStudio\WhatsAppCloudApi\Laravel\Routing\UpdateRoutes;
 use KeruStudio\WhatsAppCloudApi\Laravel\Webhooks\WebhookConfig;
+use KeruStudio\WhatsAppFlowsCrypto\Laravel\Http\Middleware\HandleFlowRequest;
 
 final class WhatsAppServiceProvider extends ServiceProvider
 {
@@ -63,6 +70,20 @@ final class WhatsAppServiceProvider extends ServiceProvider
                 ->name('whatsapp.webhook');
         });
 
+        Router::macro('whatsappFlow', function (string $uri, string $endpoint): Route {
+            /** @var Router $this */
+            Container::getInstance()->make(FlowsCrypto::class)->ensureInstalled();
+
+            if (! class_exists($endpoint)) {
+                throw InvalidFlowEndpoint::undefined($endpoint);
+            }
+
+            return $this->post($uri, FlowEndpointController::class)
+                ->middleware(HandleFlowRequest::class)
+                ->withoutMiddleware([ValidateCsrfToken::class, VerifyCsrfToken::class])
+                ->defaults(FlowEndpointController::ENDPOINT, $endpoint);
+        });
+
         $this->callAfterResolving(ChannelManager::class, static function (ChannelManager $channels): void {
             $channels->extend(WhatsAppChannel::NAME, fn (Application $app): WhatsAppChannel => $app->make(WhatsAppChannel::class));
         });
@@ -75,6 +96,8 @@ final class WhatsAppServiceProvider extends ServiceProvider
             $this->publishes([
                 __DIR__.'/../stubs/whatsapp.php' => $this->app->basePath('routes/whatsapp.php'),
             ], 'whatsapp-routes');
+
+            $this->commands([MakeFlowCommand::class]);
         }
     }
 

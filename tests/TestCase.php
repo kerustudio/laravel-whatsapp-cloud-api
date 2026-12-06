@@ -6,7 +6,11 @@ namespace KeruStudio\WhatsAppCloudApi\Laravel\Tests;
 
 use Illuminate\Routing\Router;
 use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Flows\BookingFlow;
+use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Flows\BrokenFlow;
 use KeruStudio\WhatsAppCloudApi\Laravel\WhatsAppServiceProvider;
+use KeruStudio\WhatsAppFlowsCrypto\KeyPair;
+use KeruStudio\WhatsAppFlowsCrypto\Laravel\WhatsAppFlowsCryptoServiceProvider;
 use Orchestra\Testbench\TestCase as Orchestra;
 
 abstract class TestCase extends Orchestra
@@ -15,9 +19,16 @@ abstract class TestCase extends Orchestra
 
     public const VERIFY_TOKEN = 'test-verify-token';
 
+    private static ?KeyPair $flowKeys = null;
+
+    public static function flowKeys(): KeyPair
+    {
+        return self::$flowKeys ??= KeyPair::generate();
+    }
+
     protected function getPackageProviders($app): array
     {
-        return [WhatsAppServiceProvider::class];
+        return [WhatsAppServiceProvider::class, WhatsAppFlowsCryptoServiceProvider::class];
     }
 
     protected function getPackageAliases($app): array
@@ -33,6 +44,8 @@ abstract class TestCase extends Orchestra
         $app['config']->set('whatsapp.webhook.routes', null);
         $app['config']->set('whatsapp.webhook.queue.connection', 'sync');
         $app['config']->set('cache.default', 'array');
+        $app['config']->set('whatsapp-flows-crypto.private_key', self::flowKeys()->privateKeyPem);
+        $app['config']->set('whatsapp-flows-crypto.app_secret', self::APP_SECRET);
         $app['config']->set('whatsapp.connections', [
             'main' => [
                 'access_token' => 'main-token',
@@ -53,5 +66,7 @@ abstract class TestCase extends Orchestra
     protected function defineRoutes($router): void
     {
         $router->whatsappWebhook();
+        $router->whatsappFlow('flows/booking', BookingFlow::class)->name('flows.booking');
+        $router->whatsappFlow('flows/broken', BrokenFlow::class);
     }
 }

@@ -23,6 +23,8 @@
         "php": "^8.2",
         "guzzlehttp/guzzle": "^7.9|^8.0",
         "illuminate/bus": "^12.0|^13.0",
+        "illuminate/console": "^12.0|^13.0",
+        "illuminate/container": "^12.0|^13.0",
         "illuminate/contracts": "^12.0|^13.0",
         "illuminate/http": "^12.0|^13.0",
         "illuminate/notifications": "^12.0|^13.0",
@@ -32,6 +34,7 @@
         "kerustudio/whatsapp-cloud-api-php": "^1.0"
     },
     "require-dev": {
+        "kerustudio/laravel-whatsapp-flows-crypto": "^1.0",
         "larastan/larastan": "^3.0",
         "laravel/pint": "^1.18",
         "orchestra/testbench": "^10.0|^11.0",
@@ -57,6 +60,20 @@
         {
             "type": "path",
             "url": "../whatsapp-cloud-api-php",
+            "options": {
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "../laravel-whatsapp-flows-crypto",
+            "options": {
+                "symlink": true
+            }
+        },
+        {
+            "type": "path",
+            "url": "../whatsapp-flows-crypto-php",
             "options": {
                 "symlink": true
             }

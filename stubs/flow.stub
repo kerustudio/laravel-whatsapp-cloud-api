@@ -1,0 +1,27 @@
+<?php
+
+namespace {{ namespace }};
+
+use KeruStudio\WhatsAppFlowsCrypto\DecryptedRequest;
+use KeruStudio\WhatsAppFlowsCrypto\Laravel\Http\FlowResponse;
+
+final class {{ class }}
+{
+    /**
+     * The user opened the flow: return its first screen and the data it shows.
+     */
+    public function init(DecryptedRequest $flow): FlowResponse
+    {
+        return FlowResponse::screen('FIRST_SCREEN', []);
+    }
+
+    /**
+     * A screen sent its data: return the next screen, or close the flow.
+     *
+     * @param  array<array-key, mixed>  $data
+     */
+    public function dataExchange(string $screen, array $data): FlowResponse
+    {
+        return FlowResponse::close();
+    }
+}

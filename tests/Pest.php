@@ -5,8 +5,9 @@ declare(strict_types=1);
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\TestCase;
+use KeruStudio\WhatsAppFlowsCrypto\Laravel\Testing\InteractsWithWhatsAppFlows;
 
-uses(TestCase::class)->in(__DIR__);
+uses(TestCase::class, InteractsWithWhatsAppFlows::class)->in(__DIR__);
 
 /**
  * Answers every Graph API call the way Meta answers a sent message.
