@@ -1,0 +1,15 @@
+# Changelog
+
+All notable changes to `kerustudio/laravel-whatsapp-cloud-api` will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Named connections in `config/whatsapp.php`, one per business phone number, with shared app ID, Graph API version and HTTP timeouts that any connection can override.
+- The `WhatsApp` facade and `WhatsAppManager`: `connection()`, `build()` for numbers kept outside the config, `setDefaultConnection()` and `purge()`.
+- `ClientContract` and every resource contract bound to the default connection.
+- Requests sent through Laravel's HTTP client stack, so `Http::fake()`, `Http::preventStrayRequests()` and global HTTP middleware apply.
+- `WhatsApp::fake()`, faking every connection and built client, with the core's assertions on the facade.
