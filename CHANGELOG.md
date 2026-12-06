@@ -19,3 +19,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Every update fired as a Laravel event.
 - The `whatsapp` notification channel: `toWhatsApp()` returns any message, `routeNotificationForWhatsApp()` gives the recipient, `toWhatsAppTemplate()` takes over once the 24-hour window has closed, and `whatsAppConnection()` chooses the sending number.
 - `RetryOnlyRetryableErrors` job middleware, failing queued notifications and jobs at once on WhatsApp errors no retry can get past.
+- Flow endpoints with `Route::whatsappFlow()` and `php artisan make:whatsapp-flow`: a class answers each flow's `init()`, `dataExchange()` and `back()` requests, encrypted by the suggested `kerustudio/laravel-whatsapp-flows-crypto`.

@@ -14,6 +14,7 @@ for your tests. Messages, templates, flows and webhooks are built with the core 
 - [Notifications](#notifications)
 - [Receiving webhooks](#receiving-webhooks)
 - [Routing updates](#routing-updates)
+- [Flow endpoints](#flow-endpoints)
 - [HTTP](#http)
 - [Testing](#testing)
 
@@ -314,6 +315,60 @@ Numbers neither configured nor resolved use the default connection.
 Every update is also fired as a Laravel event, for listeners and `Event::fake()`. Listen for
 its class, such as `TextMessage` or `TemplateStatusUpdate`, or for the `Update` interface;
 Laravel doesn't fire events to listeners of a parent class like `IncomingMessage`.
+
+## Flow endpoints
+
+Flows that load their screens' data from your app call an endpoint, encrypted with your
+business's key. The encryption is in a separate package, so install it only if you use
+endpoints, and follow [its setup](https://github.com/kerustudio/laravel-whatsapp-flows-crypto#installation)
+for the key pair:
+
+```bash
+composer require kerustudio/laravel-whatsapp-flows-crypto
+php artisan make:whatsapp-flow BookingFlow
+```
+
+Register the endpoint, then set its URL on the flow:
+
+```php
+use App\WhatsApp\Flows\BookingFlow;
+
+Route::whatsappFlow('whatsapp/flows/booking', BookingFlow::class);
+```
+
+Requests are checked, decrypted, and answered encrypted. Pings and error notifications are
+answered for you; the class answers the rest. `init()` runs when the user opens the flow,
+`dataExchange()` when a screen sends its data and `back()` when they go back, if the flow
+refreshes on back. Each is called through the container, with the screen, data, flow token
+and any service it asks for:
+
+```php
+namespace App\WhatsApp\Flows;
+
+use App\Models\Booking;
+use App\Models\Slot;
+use KeruStudio\WhatsAppFlowsCrypto\DecryptedRequest;
+use KeruStudio\WhatsAppFlowsCrypto\Laravel\Http\FlowResponse;
+
+final class BookingFlow
+{
+    public function init(DecryptedRequest $flow): FlowResponse
+    {
+        return FlowResponse::screen('BOOKING', ['slots' => Slot::available()->pluck('time')]);
+    }
+
+    public function dataExchange(string $screen, array $data): FlowResponse
+    {
+        return $screen === 'CONFIRM'
+            ? FlowResponse::close(['booking' => Booking::create($data)->reference])
+            : FlowResponse::screen('CONFIRM', ['time' => $data['time']]);
+    }
+}
+```
+
+`FlowResponse::close()` ends the flow and sends its params to your webhook, as a
+`FlowReply` you can route with `WhatsApp::flow()`. Without the crypto package,
+`Route::whatsappFlow()` and the generator say what to install.
 
 ## HTTP
 
