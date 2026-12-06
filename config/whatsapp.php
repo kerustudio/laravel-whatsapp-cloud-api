@@ -77,4 +77,43 @@ return [
         'connect_timeout' => (float) env('WHATSAPP_HTTP_CONNECT_TIMEOUT', 10),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Webhook
+    |--------------------------------------------------------------------------
+    |
+    | Register the endpoint with Route::whatsappWebhook() and give Meta the same
+    | verify token. Requests are checked against your Meta app's secret; while
+    | rotating it, list the old secrets as a comma separated value.
+    |
+    | Each update is handled by a queued job after Meta gets its 200. Set the
+    | queue connection to "sync" to handle updates within the request. Meta may
+    | send an update more than once, so handled updates are remembered in the
+    | cache for 7 days, as long as Meta keeps retrying.
+    |
+    */
+
+    'webhook' => [
+        'verify_token' => env('WHATSAPP_WEBHOOK_VERIFY_TOKEN'),
+
+        'app_secret' => env('WHATSAPP_APP_SECRET'),
+
+        'previous_app_secrets' => array_values(array_filter(
+            array_map(trim(...), explode(',', (string) env('WHATSAPP_PREVIOUS_APP_SECRETS', ''))),
+            static fn (string $secret): bool => $secret !== '',
+        )),
+
+        'routes' => base_path('routes/whatsapp.php'),
+
+        'queue' => [
+            'connection' => env('WHATSAPP_WEBHOOK_QUEUE_CONNECTION'),
+            'name' => env('WHATSAPP_WEBHOOK_QUEUE'),
+        ],
+
+        'cache' => [
+            'store' => env('WHATSAPP_WEBHOOK_CACHE_STORE'),
+            'ttl' => 60 * 60 * 24 * 7,
+        ],
+    ],
+
 ];

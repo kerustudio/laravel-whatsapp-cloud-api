@@ -6,6 +6,9 @@ namespace KeruStudio\WhatsAppCloudApi\Laravel;
 
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
+use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\BlockedUsersContract;
@@ -24,6 +27,10 @@ use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumberContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumbersContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\TemplatesContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\UploadsContract;
+use KeruStudio\WhatsAppCloudApi\Laravel\Http\Controllers\WebhookController;
+use KeruStudio\WhatsAppCloudApi\Laravel\Http\Middleware\VerifyWebhookSignature;
+use KeruStudio\WhatsAppCloudApi\Laravel\Routing\UpdateRoutes;
+use KeruStudio\WhatsAppCloudApi\Laravel\Webhooks\WebhookConfig;
 
 final class WhatsAppServiceProvider extends ServiceProvider
 {
@@ -32,8 +39,10 @@ final class WhatsAppServiceProvider extends ServiceProvider
         $this->mergeConfigFrom(__DIR__.'/../config/whatsapp.php', 'whatsapp');
 
         $this->app->singleton(WhatsAppManager::class);
+        $this->app->singleton(WebhookConfig::class);
+        $this->app->singleton(UpdateRoutes::class);
 
-        $this->app->bind(ClientContract::class, static fn (Application $app): ClientContract => $app->make(WhatsAppManager::class)->connection());
+        $this->app->bind(ClientContract::class, static fn (Application $app): ClientContract => $app->make(WhatsAppManager::class)->current());
 
         foreach ($this->resources() as $contract => $resource) {
             $this->app->bind($contract, static fn (Application $app): object => $resource($app->make(ClientContract::class)));
@@ -42,10 +51,24 @@ final class WhatsAppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        Router::macro('whatsappWebhook', function (string $uri = 'whatsapp/webhook'): void {
+            /** @var Router $this */
+            $this->get($uri, [WebhookController::class, 'verify'])->name('whatsapp.webhook.verify');
+
+            $this->post($uri, [WebhookController::class, 'receive'])
+                ->middleware(VerifyWebhookSignature::class)
+                ->withoutMiddleware([ValidateCsrfToken::class, VerifyCsrfToken::class])
+                ->name('whatsapp.webhook');
+        });
+
         if ($this->app->runningInConsole()) {
             $this->publishes([
                 __DIR__.'/../config/whatsapp.php' => $this->app->configPath('whatsapp.php'),
             ], 'whatsapp-config');
+
+            $this->publishes([
+                __DIR__.'/../stubs/whatsapp.php' => $this->app->basePath('routes/whatsapp.php'),
+            ], 'whatsapp-routes');
         }
     }
 
