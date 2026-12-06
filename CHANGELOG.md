@@ -20,3 +20,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The `whatsapp` notification channel: `toWhatsApp()` returns any message, `routeNotificationForWhatsApp()` gives the recipient, `toWhatsAppTemplate()` takes over once the 24-hour window has closed, and `whatsAppConnection()` chooses the sending number.
 - `RetryOnlyRetryableErrors` job middleware, failing queued notifications and jobs at once on WhatsApp errors no retry can get past.
 - Flow endpoints with `Route::whatsappFlow()` and `php artisan make:whatsapp-flow`: a class answers each flow's `init()`, `dataExchange()` and `back()` requests, encrypted by the suggested `kerustudio/laravel-whatsapp-flows-crypto`.
+- Conversations: `WhatsApp::ask()` and `expect()` send a user's next message to a handler, with data, message types and a time limit; routes marked `interruptsConversations()` end them.
+- `InteractsWithWhatsApp` test helpers: `receiveWhatsApp()` and the signed `receiveWhatsAppWebhook()`, with `WebhookPayload` for Meta-shaped payloads.
+- `php artisan whatsapp:check` and `make:whatsapp-handler`.

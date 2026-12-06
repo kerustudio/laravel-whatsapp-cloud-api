@@ -14,7 +14,9 @@ for your tests. Messages, templates, flows and webhooks are built with the core 
 - [Notifications](#notifications)
 - [Receiving webhooks](#receiving-webhooks)
 - [Routing updates](#routing-updates)
+- [Conversations](#conversations)
 - [Flow endpoints](#flow-endpoints)
+- [Commands](#commands)
 - [HTTP](#http)
 - [Testing](#testing)
 
@@ -316,6 +318,59 @@ Every update is also fired as a Laravel event, for listeners and `Event::fake()`
 its class, such as `TextMessage` or `TemplateStatusUpdate`, or for the `Update` interface;
 Laravel doesn't fire events to listeners of a parent class like `IncomingMessage`.
 
+## Conversations
+
+To ask a question and handle the answer, send the user's next message to a handler instead of
+the routes:
+
+```php
+namespace App\WhatsApp;
+
+use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+use KeruStudio\WhatsAppCloudApi\Messages\Text;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\TextMessage;
+
+final class BookTable
+{
+    public function __invoke(TextMessage $message): void
+    {
+        WhatsApp::ask($message, Text::make()->body('For how many guests?'), self::class.'@guests', only: TextMessage::class);
+    }
+
+    public function guests(TextMessage $message): void
+    {
+        WhatsApp::ask($message, Text::make()->body('What time?'), self::class.'@time', with: ['guests' => (int) $message->body]);
+    }
+
+    public function time(TextMessage $message, int $guests): void
+    {
+        WhatsApp::messages()->send(Text::to($message->chat())->body("Booked for {$guests} at {$message->body}."));
+    }
+}
+```
+
+```php
+WhatsApp::text('book', BookTable::class);
+WhatsApp::text('cancel', CancelBooking::class)->interruptsConversations();
+```
+
+`ask()` sends the question to the message's chat and waits for the reply; `expect()` only
+waits. The handler is an invokable class, `Class@method` or `[Class::class, 'method']`,
+and gets the reply, the `with` data by name and any service.
+
+- **One user, one chat, one number.** A reply is expected from the user who wrote, in that
+  chat, at the business number it came to. They are recognised by phone number or BSUID.
+- **Other messages go to the routes.** With `only:`, messages of other types are routed
+  as usual while the wait goes on. Routes marked `interruptsConversations()` run first and
+  end the wait, for words such as "cancel" or "menu".
+- **Waits end.** After an hour by default; pass `ttl:` in seconds, a `DateInterval` or a
+  date. `WhatsApp::isExpecting($message)` and `WhatsApp::stopExpecting($message)` check and
+  end it yourself.
+- **Failures are retried.** When the handler throws, the wait is kept for the update's retry.
+
+Waits are kept in the webhook cache store, so the `with` data must serialise, and the handler
+can't be a closure.
+
 ## Flow endpoints
 
 Flows that load their screens' data from your app call an endpoint, encrypted with your
@@ -370,6 +425,19 @@ final class BookingFlow
 `FlowReply` you can route with `WhatsApp::flow()`. Without the crypto package,
 `Route::whatsappFlow()` and the generator say what to install.
 
+## Commands
+
+```bash
+php artisan whatsapp:check
+```
+
+Asks Meta about each connection's phone number, which proves its token, ID and API version,
+and checks the webhook route and secrets. It exits with an error when anything fails, so it
+can run in a deployment; `--connection=main` checks only the ones named.
+
+`php artisan make:whatsapp-handler ShowMenu` creates an update handler in `app/WhatsApp`, and
+`make:whatsapp-flow` a [flow endpoint](#flow-endpoints).
+
 ## HTTP
 
 Requests go through Laravel's HTTP client stack, so `Http::fake()`,
@@ -401,6 +469,35 @@ Each connection has its own fake, so assert on the one you expect:
 number. Injected contracts resolve to the fakes too. See the core's
 [testing guide](https://github.com/kerustudio/whatsapp-cloud-api-php/blob/main/docs/testing.md)
 for every assertion and the resource fakes.
+
+To test your routes and conversations, use the `InteractsWithWhatsApp` trait in your test
+case and receive messages as a user would send them:
+
+```php
+use KeruStudio\WhatsAppCloudApi\Laravel\Testing\InteractsWithWhatsApp;
+
+abstract class TestCase extends BaseTestCase
+{
+    use InteractsWithWhatsApp;
+}
+```
+
+```php
+it('books a table', function () {
+    WhatsApp::fake();
+
+    $this->receiveWhatsApp('book')
+        ->receiveWhatsApp('4')
+        ->receiveWhatsApp('19:00');
+
+    WhatsApp::assertSent(Text::class, fn (Text $text) => $text->getBody() === 'Booked for 4 at 19:00.');
+});
+```
+
+`receiveWhatsApp()` takes a text, or any message object as in Meta's webhook, such as
+`['type' => 'image', 'image' => [...]]`, with optional `from:`, `to:` and `group:`. It runs
+the routes, waits and events at once. `receiveWhatsAppWebhook(WebhookPayload::message(...))`
+posts a signed payload through the whole webhook instead, queue and duplicate check included.
 
 ## License
 
