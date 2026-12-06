@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace KeruStudio\WhatsAppCloudApi\Laravel;
+
+use Closure;
+use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Support\ServiceProvider;
+use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\BlockedUsersContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\BusinessProfileContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\BusinessUsernamesContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\CallPermissionsContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\CommerceSettingsContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\ContactBookContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\FlowsContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\GroupsContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\MediaContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\MessagesContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PaymentConfigurationsContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PaymentsContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumberContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\PhoneNumbersContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\TemplatesContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\UploadsContract;
+
+final class WhatsAppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->mergeConfigFrom(__DIR__.'/../config/whatsapp.php', 'whatsapp');
+
+        $this->app->singleton(WhatsAppManager::class);
+
+        $this->app->bind(ClientContract::class, static fn (Application $app): ClientContract => $app->make(WhatsAppManager::class)->connection());
+
+        foreach ($this->resources() as $contract => $resource) {
+            $this->app->bind($contract, static fn (Application $app): object => $resource($app->make(ClientContract::class)));
+        }
+    }
+
+    public function boot(): void
+    {
+        if ($this->app->runningInConsole()) {
+            $this->publishes([
+                __DIR__.'/../config/whatsapp.php' => $this->app->configPath('whatsapp.php'),
+            ], 'whatsapp-config');
+        }
+    }
+
+    /**
+     * Each resource contract, resolved from the default connection.
+     *
+     * @return array<class-string, Closure(ClientContract): object>
+     */
+    private function resources(): array
+    {
+        return [
+            MessagesContract::class => static fn (ClientContract $whatsapp): MessagesContract => $whatsapp->messages(),
+            MediaContract::class => static fn (ClientContract $whatsapp): MediaContract => $whatsapp->media(),
+            GroupsContract::class => static fn (ClientContract $whatsapp): GroupsContract => $whatsapp->groups(),
+            BlockedUsersContract::class => static fn (ClientContract $whatsapp): BlockedUsersContract => $whatsapp->blockedUsers(),
+            BusinessUsernamesContract::class => static fn (ClientContract $whatsapp): BusinessUsernamesContract => $whatsapp->username(),
+            ContactBookContract::class => static fn (ClientContract $whatsapp): ContactBookContract => $whatsapp->contactBook(),
+            TemplatesContract::class => static fn (ClientContract $whatsapp): TemplatesContract => $whatsapp->templates(),
+            UploadsContract::class => static fn (ClientContract $whatsapp): UploadsContract => $whatsapp->uploads(),
+            FlowsContract::class => static fn (ClientContract $whatsapp): FlowsContract => $whatsapp->flows(),
+            PhoneNumberContract::class => static fn (ClientContract $whatsapp): PhoneNumberContract => $whatsapp->phoneNumber(),
+            PhoneNumbersContract::class => static fn (ClientContract $whatsapp): PhoneNumbersContract => $whatsapp->phoneNumbers(),
+            BusinessProfileContract::class => static fn (ClientContract $whatsapp): BusinessProfileContract => $whatsapp->businessProfile(),
+            CommerceSettingsContract::class => static fn (ClientContract $whatsapp): CommerceSettingsContract => $whatsapp->commerceSettings(),
+            CallPermissionsContract::class => static fn (ClientContract $whatsapp): CallPermissionsContract => $whatsapp->callPermissions(),
+            PaymentsContract::class => static fn (ClientContract $whatsapp): PaymentsContract => $whatsapp->payments(),
+            PaymentConfigurationsContract::class => static fn (ClientContract $whatsapp): PaymentConfigurationsContract => $whatsapp->paymentConfigurations(),
+        ];
+    }
+}
