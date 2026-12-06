@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Http\Middleware\VerifyCsrfToken;
+use Illuminate\Notifications\ChannelManager;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
@@ -29,6 +30,7 @@ use KeruStudio\WhatsAppCloudApi\Contracts\Resources\TemplatesContract;
 use KeruStudio\WhatsAppCloudApi\Contracts\Resources\UploadsContract;
 use KeruStudio\WhatsAppCloudApi\Laravel\Http\Controllers\WebhookController;
 use KeruStudio\WhatsAppCloudApi\Laravel\Http\Middleware\VerifyWebhookSignature;
+use KeruStudio\WhatsAppCloudApi\Laravel\Notifications\WhatsAppChannel;
 use KeruStudio\WhatsAppCloudApi\Laravel\Routing\UpdateRoutes;
 use KeruStudio\WhatsAppCloudApi\Laravel\Webhooks\WebhookConfig;
 
@@ -59,6 +61,10 @@ final class WhatsAppServiceProvider extends ServiceProvider
                 ->middleware(VerifyWebhookSignature::class)
                 ->withoutMiddleware([ValidateCsrfToken::class, VerifyCsrfToken::class])
                 ->name('whatsapp.webhook');
+        });
+
+        $this->callAfterResolving(ChannelManager::class, static function (ChannelManager $channels): void {
+            $channels->extend(WhatsAppChannel::NAME, fn (Application $app): WhatsAppChannel => $app->make(WhatsAppChannel::class));
         });
 
         if ($this->app->runningInConsole()) {
