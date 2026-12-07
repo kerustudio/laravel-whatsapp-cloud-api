@@ -14,16 +14,20 @@ use Illuminate\Http\Client\Factory as HttpClientFactory;
 use Illuminate\Support\InteractsWithTime;
 use Illuminate\Support\Traits\ForwardsCalls;
 use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
+use KeruStudio\WhatsAppCloudApi\Contracts\PartnerClientContract;
 use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Conversations;
 use KeruStudio\WhatsAppCloudApi\Laravel\Conversations\Expectation;
 use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidConnection;
 use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidExpectation;
 use KeruStudio\WhatsAppCloudApi\Laravel\Routing\PendingRoute;
 use KeruStudio\WhatsAppCloudApi\Laravel\Routing\UpdateRoutes;
+use KeruStudio\WhatsAppCloudApi\Laravel\Support\Settings;
 use KeruStudio\WhatsAppCloudApi\Messages\Message;
 use KeruStudio\WhatsAppCloudApi\Responses\Messages\SendResponse;
 use KeruStudio\WhatsAppCloudApi\Routing\Filter;
 use KeruStudio\WhatsAppCloudApi\Testing\ClientFake;
+use KeruStudio\WhatsAppCloudApi\Testing\Partners\PartnerClientFake;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Calls\CallEvent;
 use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\IncomingMessage;
 use KeruStudio\WhatsAppCloudApi\WhatsApp;
 use SensitiveParameter;
@@ -59,6 +63,10 @@ final class WhatsAppManager
 
     private ?ClientContract $current = null;
 
+    private ?PartnerClientContract $partner = null;
+
+    private ?PartnerClientFake $partnerFake = null;
+
     /** @var (Closure(string): ?ClientContract)|null */
     private ?Closure $phoneNumberResolver = null;
 
@@ -81,9 +89,22 @@ final class WhatsAppManager
     }
 
     /**
+     * The client for your app and business portfolio as a Tech Provider or Solution Partner,
+     * from the `partner` settings in config/whatsapp.php.
+     */
+    public function partner(): PartnerClientContract
+    {
+        if ($this->faking) {
+            return $this->partnerFake ??= $this->partnerFake();
+        }
+
+        return $this->partner ??= $this->partnerClient(PartnerSettings::from($this->partnerSettings()));
+    }
+
+    /**
      * A client for settings kept outside config/whatsapp.php, such as a tenant's own number:
      * `access_token` and `phone_number_id`, and any other connection setting. Shared settings
-     * fill in the rest. The client isn't kept, so build it once and reuse it.
+     * fill in the rest. Each call makes a new client.
      *
      * @param  array<string, mixed>  $settings
      */
@@ -120,8 +141,8 @@ final class WhatsAppManager
     }
 
     /**
-     * Gives the client for business numbers that aren't in config/whatsapp.php, such as a
-     * tenant's, usually with `WhatsApp::build()`. Return null to use the default connection.
+     * Sets how the client for a business number that isn't in config/whatsapp.php is found,
+     * such as a tenant's. A resolver that gives null leaves the default connection.
      *
      * @param  Closure(string): ?ClientContract  $resolver
      */
@@ -220,6 +241,18 @@ final class WhatsAppManager
     public function flow(string $tokenPattern, Closure|string|array $handler): PendingRoute
     {
         return $this->on(Filter::flow($tokenPattern), $handler);
+    }
+
+    /**
+     * Routes call events: every one, or those of the given classes, such as
+     * `CallConnected::class`.
+     *
+     * @param  class-string<CallEvent>|list<class-string<CallEvent>>  $events
+     * @param  Handler  $handler
+     */
+    public function call(string|array $events, Closure|string|array $handler): PendingRoute
+    {
+        return $this->on(Filter::call(...(array) $events), $handler);
     }
 
     /**
@@ -323,6 +356,7 @@ final class WhatsAppManager
         $this->faking = true;
         $this->connectionFakes = [];
         $this->builtFakes = [];
+        $this->partnerFake = null;
 
         return $this->fakeFor($this->getDefaultConnection());
     }
@@ -344,13 +378,14 @@ final class WhatsAppManager
     }
 
     /**
-     * Forgets a connection's client, or every client, so the next call makes it again from
-     * the current config.
+     * Forgets a connection's client, or every client and the partner client, so the next call
+     * makes it again from the current config.
      */
     public function purge(?string $name = null): void
     {
         if ($name === null) {
             $this->connections = [];
+            $this->partner = null;
 
             return;
         }
@@ -403,7 +438,7 @@ final class WhatsAppManager
             ->withAccessToken($settings->accessToken)
             ->withPhoneNumberId($settings->phoneNumberId)
             ->withApiVersion($settings->apiVersion)
-            ->withHttpClient($this->httpClient($settings), $psr17, $psr17);
+            ->withHttpClient($this->httpClient($settings->timeout, $settings->connectTimeout), $psr17, $psr17);
 
         if ($settings->businessAccountId !== null) {
             $factory = $factory->withBusinessAccountId($settings->businessAccountId);
@@ -416,13 +451,69 @@ final class WhatsAppManager
         return $factory->make();
     }
 
-    private function httpClient(ConnectionSettings $settings): GuzzleClient
+    private function partnerClient(PartnerSettings $settings): PartnerClientContract
+    {
+        $psr17 = new HttpFactory;
+
+        $factory = WhatsApp::factory()
+            ->withAccessToken($settings->accessToken)
+            ->withApiVersion($settings->apiVersion)
+            ->withHttpClient($this->httpClient($settings->timeout, $settings->connectTimeout), $psr17, $psr17);
+
+        if ($settings->appId !== null) {
+            $factory = $factory->withAppId($settings->appId);
+        }
+
+        if ($settings->appSecret !== null) {
+            $factory = $factory->withAppSecret($settings->appSecret);
+        }
+
+        if ($settings->businessId !== null) {
+            $factory = $factory->withBusinessId($settings->businessId);
+        }
+
+        return $factory->makePartner();
+    }
+
+    private function httpClient(float $timeout, float $connectTimeout): GuzzleClient
     {
         return new GuzzleClient([
             'handler' => $this->http->createPendingRequest()->buildHandlerStack(),
-            'timeout' => $settings->timeout,
-            'connect_timeout' => $settings->connectTimeout,
+            'timeout' => $timeout,
+            'connect_timeout' => $connectTimeout,
         ]);
+    }
+
+    /**
+     * A fake with the configured app and business portfolio IDs, where they are set.
+     */
+    private function partnerFake(): PartnerClientFake
+    {
+        $partner = $this->config->get('whatsapp.partner');
+        $settings = new Settings(is_array($partner) ? [...$this->sharedSettings(), ...$partner] : $this->sharedSettings(), 'The WhatsApp partner client');
+        $appId = $settings->optional('app_id');
+        $businessId = $settings->optional('business_id');
+
+        return match (true) {
+            $appId !== null && $businessId !== null => new PartnerClientFake($appId, $businessId),
+            $appId !== null => new PartnerClientFake(appId: $appId),
+            $businessId !== null => new PartnerClientFake(businessId: $businessId),
+            default => new PartnerClientFake,
+        };
+    }
+
+    /**
+     * @return array<array-key, mixed>
+     */
+    private function partnerSettings(): array
+    {
+        $partner = $this->config->get('whatsapp.partner');
+
+        if (! is_array($partner) || ($partner['access_token'] ?? null) === null) {
+            throw InvalidConnection::partnerNotConfigured();
+        }
+
+        return [...$this->sharedSettings(), 'app_secret' => $this->config->get('whatsapp.webhook.app_secret'), ...$partner];
     }
 
     private function fakeFor(string $name): ClientFake

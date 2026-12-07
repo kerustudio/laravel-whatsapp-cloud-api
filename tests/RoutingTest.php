@@ -6,10 +6,13 @@ use Illuminate\Support\Facades\Event;
 use KeruStudio\WhatsAppCloudApi\Contracts\ClientContract;
 use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
 use KeruStudio\WhatsAppCloudApi\Laravel\Jobs\HandleWhatsAppUpdate;
+use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Handlers\DeclineCalls;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Handlers\OrderHandlers;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Handlers\ShowMenu;
 use KeruStudio\WhatsAppCloudApi\Messages\Text;
 use KeruStudio\WhatsAppCloudApi\Routing\Filter;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Calls\CallConnected;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Calls\CallEvent;
 use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\ButtonReply;
 use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\IncomingMessage;
 use KeruStudio\WhatsAppCloudApi\Webhooks\Messages\TextMessage;
@@ -128,4 +131,25 @@ it('queues updates that survive serialization', function (): void {
 
     expect($job->update)->toBeInstanceOf(Update::class)->dedupeKey()->toBe($update->dedupeKey());
     WhatsApp::connection('support')->assertSent(Text::class);
+});
+
+it('routes call events, answering from the number that was called', function (): void {
+    WhatsApp::fake();
+    WhatsApp::call(CallConnected::class, DeclineCalls::class);
+
+    postWebhook(webhookFixture('call-connect', '106540352242923'))->assertOk();
+
+    WhatsApp::connection('support')->calls()->assertRejected('wacid.ABGGFjFVU2AfAgo6V-Hc5eCgK5Gh');
+});
+
+it('routes every call event when no class is given', function (): void {
+    WhatsApp::fake();
+    $events = [];
+    WhatsApp::call([], static function (CallEvent $event) use (&$events): void {
+        $events[] = $event->event();
+    });
+
+    postWebhook(webhookFixture('call-connect'))->assertOk();
+
+    expect($events)->toBe(['connect']);
 });

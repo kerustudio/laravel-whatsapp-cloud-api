@@ -14,6 +14,7 @@ use KeruStudio\WhatsAppCloudApi\Identity\User;
 use KeruStudio\WhatsAppCloudApi\Laravel\Exceptions\InvalidNotification;
 use KeruStudio\WhatsAppCloudApi\Laravel\WhatsAppManager;
 use KeruStudio\WhatsAppCloudApi\Messages\Message;
+use KeruStudio\WhatsAppCloudApi\Messages\Template;
 use KeruStudio\WhatsAppCloudApi\Responses\Messages\SendResponse;
 
 /**
@@ -29,7 +30,10 @@ use KeruStudio\WhatsAppCloudApi\Responses\Messages\SendResponse;
  *
  * When Meta refuses a message because the user last wrote more than 24 hours ago, the
  * template from `toWhatsAppTemplate($notifiable)` is sent instead, if the notification has
- * one; returning null there lets the error through.
+ * one. Returning null there lets the error through.
+ *
+ * A notification whose `whatsAppMarketing($notifiable)` returns true goes through the
+ * Marketing Messages API, which takes only marketing templates.
  */
 final readonly class WhatsAppChannel
 {
@@ -51,6 +55,14 @@ final readonly class WhatsAppChannel
         }
 
         $client = $this->client($notifiable, $notification);
+
+        if ($this->isMarketing($notifiable, $notification)) {
+            if (! $message instanceof Template) {
+                throw InvalidNotification::marketingNeedsTemplate($notification, $message);
+            }
+
+            return $client->marketingMessages()->send($message->withRecipient($recipient));
+        }
 
         try {
             return $client->messages()->send($message->withRecipient($recipient));
@@ -89,6 +101,11 @@ final readonly class WhatsAppChannel
             $route instanceof Recipient, $route instanceof User, $route instanceof Group, $route instanceof Bsuid, is_string($route) => $route,
             default => throw InvalidNotification::invalidRoute($notifiable, $route),
         };
+    }
+
+    private function isMarketing(object $notifiable, Notification $notification): bool
+    {
+        return method_exists($notification, 'whatsAppMarketing') && $notification->whatsAppMarketing($notifiable) === true;
     }
 
     private function client(object $notifiable, Notification $notification): ClientContract

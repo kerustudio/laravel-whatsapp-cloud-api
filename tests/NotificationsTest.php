@@ -13,6 +13,7 @@ use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Notifications\Guest;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Notifications\PlainNotice;
 use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Notifications\TableReady;
+use KeruStudio\WhatsAppCloudApi\Laravel\Tests\Fixtures\Notifications\WeekendOffer;
 use KeruStudio\WhatsAppCloudApi\Messages\Template;
 use KeruStudio\WhatsAppCloudApi\Messages\Text;
 use KeruStudio\WhatsAppCloudApi\Responses\Messages\SendResponse;
@@ -140,3 +141,21 @@ it('explains notifications it can\'t send', function (Closure $send, string $mes
         }
     }), 'needs a toWhatsApp() method returning a message.'],
 ]);
+
+it('sends marketing notifications through the Marketing Messages API', function (): void {
+    $whatsapp = WhatsApp::fake();
+
+    (new Guest)->notify(new WeekendOffer);
+    (new Guest)->notify(new WeekendOffer(marketing: false));
+
+    expect($whatsapp->marketingMessages()->sent())->toHaveCount(1)
+        ->and($whatsapp->marketingMessages()->sent()[0]->template->recipient())->not->toBeNull();
+
+    WhatsApp::assertSentTimes(Template::class, 1);
+});
+
+it('refuses marketing notifications that are not templates', function (): void {
+    WhatsApp::fake();
+
+    (new Guest)->notify(new WeekendOffer(message: Text::make()->body('50% off this weekend')));
+})->throws(InvalidNotification::class, 'takes only templates');

@@ -42,11 +42,27 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Partner client
+    |--------------------------------------------------------------------------
+    |
+    | For Tech Providers and Solution Partners: a system user token and your
+    | business portfolio's ID. The partner client also uses the Meta app ID
+    | below and the webhook's app secret, for Embedded Signup.
+    |
+    */
+
+    'partner' => [
+        'access_token' => env('WHATSAPP_PARTNER_ACCESS_TOKEN'),
+        'business_id' => env('WHATSAPP_PARTNER_BUSINESS_ID'),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Meta app
     |--------------------------------------------------------------------------
     |
-    | Your Meta app's ID, needed for resumable uploads: template media
-    | headers and profile pictures.
+    | Your Meta app's ID, needed for resumable uploads (template media
+    | headers and profile pictures) and by the partner client.
     |
     */
 

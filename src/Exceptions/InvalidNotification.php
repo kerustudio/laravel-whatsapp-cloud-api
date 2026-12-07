@@ -6,6 +6,7 @@ namespace KeruStudio\WhatsAppCloudApi\Laravel\Exceptions;
 
 use InvalidArgumentException;
 use KeruStudio\WhatsAppCloudApi\Exceptions\WhatsAppException;
+use KeruStudio\WhatsAppCloudApi\Messages\Message;
 
 /**
  * A notification sent through the WhatsApp channel that can't be turned into a message.
@@ -25,6 +26,11 @@ final class InvalidNotification extends InvalidArgumentException implements What
     public static function invalidRoute(object $notifiable, mixed $route): self
     {
         return new self(sprintf('%s::routeNotificationForWhatsApp() must return a phone number, User, Bsuid, Group or Recipient, not %s.', $notifiable::class, get_debug_type($route)));
+    }
+
+    public static function marketingNeedsTemplate(object $notification, Message $message): self
+    {
+        return new self(sprintf('%s is sent through the Marketing Messages API, which takes only templates, not %s.', $notification::class, $message::class));
     }
 
     public static function invalidConnection(object $notification, mixed $connection): self

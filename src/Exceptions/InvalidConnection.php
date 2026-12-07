@@ -8,7 +8,8 @@ use InvalidArgumentException;
 use KeruStudio\WhatsAppCloudApi\Exceptions\WhatsAppException;
 
 /**
- * A WhatsApp connection that isn't configured, or whose settings can't be used.
+ * A WhatsApp connection or partner client that isn't configured, or whose settings can't be
+ * used.
  */
 final class InvalidConnection extends InvalidArgumentException implements WhatsAppException
 {
@@ -22,18 +23,18 @@ final class InvalidConnection extends InvalidArgumentException implements WhatsA
         return new self('The default WhatsApp connection in config/whatsapp.php must be the name of a connection.');
     }
 
-    public static function missing(?string $name, string $setting): self
+    public static function missing(string $subject, string $setting): self
     {
-        return new self(self::describe($name)." has no {$setting}.");
+        return new self("{$subject} has no {$setting}.");
     }
 
-    public static function invalid(?string $name, string $setting, string $expected): self
+    public static function invalid(string $subject, string $setting, string $expected): self
     {
-        return new self(self::describe($name)."'s {$setting} must be {$expected}.");
+        return new self("{$subject}'s {$setting} must be {$expected}.");
     }
 
-    private static function describe(?string $name): string
+    public static function partnerNotConfigured(): self
     {
-        return $name === null ? 'The WhatsApp connection built with WhatsApp::build()' : "The WhatsApp connection [{$name}]";
+        return new self('The WhatsApp partner client is not configured. Set partner.access_token in config/whatsapp.php.');
     }
 }

@@ -11,8 +11,6 @@ use KeruStudio\WhatsAppCloudApi\Exceptions\WhatsAppException;
  * Job middleware that fails a job at once on a WhatsApp error no retry can get past, such as
  * a user who stopped marketing messages, instead of spending its remaining tries. Retryable
  * errors, such as rate limits, and every other exception are left to the queue's retries.
- *
- * Add it to a queued notification's `middleware()`, or to any job that sends messages.
  */
 final readonly class RetryOnlyRetryableErrors
 {

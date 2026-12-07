@@ -14,8 +14,10 @@ for your tests. Messages, templates, flows and webhooks are built with the core 
 - [Notifications](#notifications)
 - [Receiving webhooks](#receiving-webhooks)
 - [Routing updates](#routing-updates)
+- [Calls](#calls)
 - [Conversations](#conversations)
 - [Flow endpoints](#flow-endpoints)
+- [Tech Providers and Solution Partners](#tech-providers-and-solution-partners)
 - [Commands](#commands)
 - [HTTP](#http)
 - [Testing](#testing)
@@ -217,6 +219,30 @@ final class WeekendOffer extends Notification implements ShouldQueue
 
 The same middleware works on your own jobs that send messages.
 
+Marketing notifications can go through the
+[Marketing Messages API](https://github.com/kerustudio/whatsapp-cloud-api-php/blob/main/docs/marketing-messages.md),
+which Meta optimizes for delivery. Return true from `whatsAppMarketing()`, and a marketing
+template from `toWhatsApp()`:
+
+```php
+final class WeekendOffer extends Notification
+{
+    public function toWhatsApp(object $notifiable): Template
+    {
+        return Template::make()->name('weekend_offer', 'en_US');
+    }
+
+    public function whatsAppMarketing(object $notifiable): bool
+    {
+        return true;
+    }
+
+    // via()…
+}
+```
+
+Any other kind of message throws `InvalidNotification`, since the API takes only templates.
+
 ## Receiving webhooks
 
 Register the endpoint, in `routes/api.php` or `routes/web.php` (it is left out of CSRF
@@ -317,6 +343,45 @@ Numbers neither configured nor resolved use the default connection.
 Every update is also fired as a Laravel event, for listeners and `Event::fake()`. Listen for
 its class, such as `TextMessage` or `TemplateStatusUpdate`, or for the `Update` interface;
 Laravel doesn't fire events to listeners of a parent class like `IncomingMessage`.
+
+## Calls
+
+Call events route like messages. `WhatsApp::call()` takes the event classes, or an empty
+list for every call event:
+
+```php
+use App\WhatsApp\AnswerCall;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Calls\CallConnected;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Calls\CallTerminated;
+
+WhatsApp::call(CallConnected::class, AnswerCall::class);
+WhatsApp::call(CallTerminated::class, [CallLog::class, 'record']);
+```
+
+The handler answers through the number that was called, like a reply to a message:
+
+```php
+namespace App\WhatsApp;
+
+use App\Calls\MediaServer;
+use KeruStudio\WhatsAppCloudApi\Contracts\Resources\CallsContract;
+use KeruStudio\WhatsAppCloudApi\Webhooks\Calls\CallConnected;
+
+final class AnswerCall
+{
+    public function __invoke(CallConnected $call, CallsContract $calls, MediaServer $media): void
+    {
+        $answer = $media->answer($call->session);
+
+        $calls->preAccept($call->id, $answer);
+        $calls->accept($call->id, $answer);
+    }
+}
+```
+
+The WebRTC answer, an `Sdp`, comes from your own media server. See the core's
+[calling guide](https://github.com/kerustudio/whatsapp-cloud-api-php/blob/main/docs/calling.md)
+for the settings, permissions and every call event.
 
 ## Conversations
 
@@ -425,6 +490,37 @@ final class BookingFlow
 `FlowReply` you can route with `WhatsApp::flow()`. Without the crypto package,
 `Route::whatsappFlow()` and the generator say what to install.
 
+## Tech Providers and Solution Partners
+
+`WhatsApp::partner()` is the core's
+[partner client](https://github.com/kerustudio/whatsapp-cloud-api-php/blob/main/docs/partners.md),
+for Embedded Signup, customer accounts, pre-verified numbers, multi-partner solutions and
+lines of credit. It takes a system user token and your business portfolio's ID:
+
+```dotenv
+WHATSAPP_PARTNER_ACCESS_TOKEN=
+WHATSAPP_PARTNER_BUSINESS_ID=
+```
+
+It shares `WHATSAPP_APP_ID`, the webhook's `WHATSAPP_APP_SECRET`, the API version and the
+HTTP timeouts. Any of them can be set under `partner` in the config instead.
+
+```php
+use KeruStudio\WhatsAppCloudApi\Laravel\Facades\WhatsApp;
+
+$token = WhatsApp::partner()->signup()->exchangeCode($request->input('code'));
+
+$customer = WhatsApp::build([
+    'access_token' => $token,
+    'phone_number_id' => $request->input('phone_number_id'),
+    'business_account_id' => $request->input('waba_id'),
+]);
+```
+
+`PartnerClientContract` resolves to the same client. Solution and onboarding webhooks
+arrive as updates and route like the others, such as
+`WhatsApp::on(Filter::of(PartnerSolutionUpdate::class), …)`.
+
 ## Commands
 
 ```bash
@@ -433,7 +529,18 @@ php artisan whatsapp:check
 
 Asks Meta about each connection's phone number, which proves its token, ID and API version,
 and checks the webhook route and secrets. It exits with an error when anything fails, so it
-can run in a deployment; `--connection=main` checks only the ones named.
+can run in a deployment; `--connection=main` checks only the ones named. It also shows a
+display name awaiting review, and warns when Meta sends a number's webhooks somewhere other
+than this app's route.
+
+```bash
+php artisan whatsapp:subscribe
+```
+
+Subscribes your app to each connection's business account, with the webhook route as the
+account's callback URL. Meta checks the URL with your verify token straight away, so the app
+must be reachable over HTTPS. `--phone-number` sets the URL on each phone number instead,
+`--url=` gives another URL, and `--connection=main` limits it to the ones named.
 
 `php artisan make:whatsapp-handler ShowMenu` creates an update handler in `app/WhatsApp`, and
 `make:whatsapp-flow` a [flow endpoint](#flow-endpoints).
@@ -468,7 +575,8 @@ Each connection has its own fake, so assert on the one you expect:
 `WhatsApp::connection('support')->assertNothingSent()`. Built clients are faked by phone
 number. Injected contracts resolve to the fakes too. See the core's
 [testing guide](https://github.com/kerustudio/whatsapp-cloud-api-php/blob/main/docs/testing.md)
-for every assertion and the resource fakes.
+for every assertion and the resource fakes. `WhatsApp::partner()` gives a
+`PartnerClientFake` while faking, with the configured app and business portfolio IDs.
 
 To test your routes and conversations, use the `InteractsWithWhatsApp` trait in your test
 case and receive messages as a user would send them:

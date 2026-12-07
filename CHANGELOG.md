@@ -22,4 +22,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Flow endpoints with `Route::whatsappFlow()` and `php artisan make:whatsapp-flow`: a class answers each flow's `init()`, `dataExchange()` and `back()` requests, encrypted by the suggested `kerustudio/laravel-whatsapp-flows-crypto`.
 - Conversations: `WhatsApp::ask()` and `expect()` send a user's next message to a handler, with data, message types and a time limit; routes marked `interruptsConversations()` end them.
 - `InteractsWithWhatsApp` test helpers: `receiveWhatsApp()` and the signed `receiveWhatsAppWebhook()`, with `WebhookPayload` for Meta-shaped payloads.
-- `php artisan whatsapp:check` and `make:whatsapp-handler`.
+- `php artisan whatsapp:check`, also showing display names in review and where each number's webhooks go, `whatsapp:subscribe` to point a business account's or phone number's webhooks at the webhook route, and `make:whatsapp-handler`.
+- `WhatsApp::call()` routing for call events, answered through the number that was called.
+- Marketing notifications through the Marketing Messages API, with `whatsAppMarketing()`.
+- `WhatsApp::partner()` and `PartnerClientContract`, the partner client for Tech Providers and Solution Partners, configured under `partner` and faked by `WhatsApp::fake()`.
+- Every resource of the core client on the facade and in the container: calls, call settings, analytics, Marketing Messages, template groups, QR codes, Official Business Account, compliance information, the business account and welcome sequences.
