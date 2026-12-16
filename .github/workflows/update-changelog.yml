@@ -6,6 +6,10 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
+
+env:
+  VERSION: ${{ github.event.release.tag_name }}
 
 jobs:
   update:
@@ -17,13 +21,28 @@ jobs:
         with:
           ref: main
 
-      - uses: stefanzweifel/changelog-updater-action@v1
-        with:
-          latest-version: ${{ github.event.release.name }}
-          release-notes: ${{ github.event.release.body }}
+      - name: Check whether the version is already listed
+        id: changelog
+        run: |
+          if grep -qF "## [$VERSION]" CHANGELOG.md; then
+            echo "listed=true" >> "$GITHUB_OUTPUT"
+          fi
 
-      - uses: stefanzweifel/git-auto-commit-action@v7
+      - uses: stefanzweifel/changelog-updater-action@v1
+        if: steps.changelog.outputs.listed != 'true'
         with:
-          branch: main
-          commit_message: "docs: update changelog"
-          file_pattern: CHANGELOG.md
+          latest-version: ${{ env.VERSION }}
+
+      - name: Open a pull request
+        if: steps.changelog.outputs.listed != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="changelog/$VERSION"
+          title="docs: update changelog for $VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch --create "$branch"
+          git commit --message "$title" -- CHANGELOG.md
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "$title" --body "Moves the unreleased changes under $VERSION."
