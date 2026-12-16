@@ -479,6 +479,8 @@ final class WhatsAppManager
     {
         return new GuzzleClient([
             'handler' => $this->http->createPendingRequest()->buildHandlerStack(),
+            'laravel_data' => [],
+            'on_stats' => static function (): void {},
             'timeout' => $timeout,
             'connect_timeout' => $connectTimeout,
         ]);
