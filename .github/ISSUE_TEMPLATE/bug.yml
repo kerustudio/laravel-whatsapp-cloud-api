@@ -1,0 +1,67 @@
+name: Bug Report
+description: Report a bug in the package
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a problem. Never paste access tokens, app secrets, private keys or real customer data.
+        Security issues belong in a [private security advisory](https://github.com/kerustudio/laravel-whatsapp-cloud-api/security/advisories/new), not here.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What did you expect to happen instead?
+      placeholder: Messages to my number never reach the handler in routes/whatsapp.php.
+    validations:
+      required: true
+  - type: textarea
+    id: how-to-reproduce
+    attributes:
+      label: How to reproduce the bug
+      description: Reliable steps or a minimal code sample, with the exception message and stack trace if any.
+      render: php
+    validations:
+      required: true
+  - type: input
+    id: package-version
+    attributes:
+      label: Package version
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: php-version
+    attributes:
+      label: PHP version
+      placeholder: 8.4.1
+    validations:
+      required: true
+  - type: input
+    id: laravel-version
+    attributes:
+      label: Laravel version
+      placeholder: 13.0.0
+    validations:
+      required: true
+  - type: input
+    id: core-version
+    attributes:
+      label: whatsapp-cloud-api-php version
+      description: The output of `composer show kerustudio/whatsapp-cloud-api-php`
+      placeholder: 0.1.0
+  - type: dropdown
+    id: operating-systems
+    attributes:
+      label: Which operating systems does this happen on?
+      multiple: true
+      options:
+        - Linux
+        - macOS
+        - Windows
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Anything else that might be relevant.

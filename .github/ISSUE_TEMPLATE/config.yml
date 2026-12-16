@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/kerustudio/laravel-whatsapp-cloud-api/security/advisories/new
+    about: Report vulnerabilities privately, never in a public issue
+  - name: Feature request
+    url: https://github.com/kerustudio/laravel-whatsapp-cloud-api/discussions/new?category=ideas
+    about: Share ideas for new features
+  - name: Ask a question
+    url: https://github.com/kerustudio/laravel-whatsapp-cloud-api/discussions/new?category=q-a
+    about: Ask the community for help

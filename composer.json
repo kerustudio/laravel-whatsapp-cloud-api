@@ -31,7 +31,7 @@
         "illuminate/queue": "^12.0|^13.0",
         "illuminate/routing": "^12.0|^13.0",
         "illuminate/support": "^12.0|^13.0",
-        "kerustudio/whatsapp-cloud-api-php": "^1.0"
+        "kerustudio/whatsapp-cloud-api-php": "^0.1"
     },
     "require-dev": {
         "kerustudio/laravel-whatsapp-flows-crypto": "^1.0",
@@ -56,29 +56,6 @@
             "KeruStudio\\WhatsAppCloudApi\\Laravel\\Tests\\": "tests/"
         }
     },
-    "repositories": [
-        {
-            "type": "path",
-            "url": "../whatsapp-cloud-api-php",
-            "options": {
-                "symlink": true
-            }
-        },
-        {
-            "type": "path",
-            "url": "../laravel-whatsapp-flows-crypto",
-            "options": {
-                "symlink": true
-            }
-        },
-        {
-            "type": "path",
-            "url": "../whatsapp-flows-crypto-php",
-            "options": {
-                "symlink": true
-            }
-        }
-    ],
     "scripts": {
         "lint": "pint",
         "refactor": "rector",
@@ -95,7 +72,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-main": "1.x-dev"
+            "dev-main": "0.x-dev"
         },
         "laravel": {
             "providers": [
