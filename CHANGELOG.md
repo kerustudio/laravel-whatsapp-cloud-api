@@ -4,7 +4,9 @@ All notable changes to `kerustudio/laravel-whatsapp-cloud-api` will be documente
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [Unreleased](https://github.com/kerustudio/laravel-whatsapp-cloud-api/compare/v0.1.0...HEAD)
+
+## [v0.1.0](https://github.com/kerustudio/laravel-whatsapp-cloud-api/releases/tag/v0.1.0) - 2026-12-16
 
 ### Added
 
