@@ -5,6 +5,8 @@ named connections for each business phone number, a facade, container bindings a
 for your tests. Messages, templates, flows and webhooks are built with the core package; see
 [its guides](https://github.com/kerustudio/whatsapp-cloud-api-php#guides).
 
+> An open-source community package by [Keru Studios](https://github.com/kerustudio), built on Meta's official WhatsApp Cloud API.
+
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Sending messages](#sending-messages)
@@ -610,3 +612,9 @@ posts a signed payload through the whole webhook instead, queue and duplicate ch
 ## License
 
 The MIT License. See [LICENSE](LICENSE).
+
+## Disclaimer
+
+This is a community package, maintained by Keru Studios. It is not affiliated with,
+endorsed by or sponsored by Meta Platforms, Inc. WhatsApp and Meta are trademarks of Meta
+Platforms, Inc.
